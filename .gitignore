@@ -6,5 +6,6 @@ ishield_inventory.sqlite3-wal
 manager.stdout.log
 manager.stderr.log
 vendor/
+portable-release/
+iShieldKeyManagerPortable.spec
 .env
-
