@@ -20,6 +20,7 @@ DB_PATH = BASE / "ishield_inventory.sqlite3"
 DEFAULT_CLI = BASE / "vendor" / "iKMcli.exe"
 CLI_PATH = Path(os.environ.get("IKMCLI_PATH", str(DEFAULT_CLI)))
 PORT = int(os.environ.get("ISHIELD_MANAGER_PORT", "8766"))
+CONNECTED_DEVICES: list[dict] = []
 
 
 def now() -> str:
@@ -113,7 +114,8 @@ class Handler(BaseHTTPRequestHandler):
             with db() as conn:
                 keys = [dict(row) for row in conn.execute("SELECT * FROM keys ORDER BY updated_at DESC")]
                 events = [dict(row) for row in conn.execute("SELECT * FROM events ORDER BY id DESC LIMIT 100")]
-            self._json({"keys": keys, "events": events, "cli_exists": CLI_PATH.is_file()})
+            self._json({"keys": keys, "events": events, "connected_devices": CONNECTED_DEVICES,
+                        "cli_exists": CLI_PATH.is_file()})
             return
         filename = "index.html" if route in ("/", "/index.html") else route.lstrip("/")
         target = (BASE / filename).resolve()
@@ -136,6 +138,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if route == "/api/scan":
                 devices, raw = scan_devices()
+                global CONNECTED_DEVICES
+                CONNECTED_DEVICES = devices
                 stamped = now()
                 with db() as conn:
                     conn.execute("BEGIN IMMEDIATE")
@@ -155,6 +159,32 @@ class Handler(BaseHTTPRequestHandler):
                         conn.execute("INSERT INTO events(serial, action, details, created_at) VALUES(?, '掃描到裝置', ?, ?)",
                                       (serial, device["reader"], stamped))
                 self._json({"devices": devices, "raw": raw, "message": f"掃描完成，辨識到 {len(devices)} 把裝置。"})
+                return
+            if route == "/api/password-output-rate":
+                data = self._body()
+                reader = str(data.get("reader", ""))
+                try:
+                    rate = int(data.get("rate", 0))
+                except (TypeError, ValueError):
+                    self._json({"error": "輸出間隔必須是 1 到 255 的整數毫秒。"}, 400)
+                    return
+                if not 1 <= rate <= 255:
+                    self._json({"error": "輸出間隔必須介於 1 到 255 毫秒。"}, 400)
+                    return
+                device = next((item for item in CONNECTED_DEVICES if item["reader"] == reader), None)
+                if not device:
+                    self._json({"error": "請先掃描裝置，並選擇目前連接的 iShield Key。"}, 409)
+                    return
+                result = cli_call("password", "--set-output-rate", str(rate), "--reader", reader)
+                output = "\n".join(item for item in (result.stdout.strip(), result.stderr.strip()) if item)
+                if result.returncode != 0:
+                    self._json({"error": output or f"iKMcli 結束代碼：{result.returncode}"}, 422)
+                    return
+                stamped = now()
+                with db() as conn:
+                    conn.execute("INSERT INTO events(serial,action,details,created_at) VALUES(?,?,?,?)",
+                                 (device["serial"], "設定密碼輸出速度", f"每鍵間隔 {rate} ms", stamped))
+                self._json({"ok": True, "message": f"已將 {device['serial']} 的密碼輸出間隔設為 {rate} ms。"})
                 return
             if route == "/api/keys":
                 data = self._body()
