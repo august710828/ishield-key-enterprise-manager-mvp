@@ -18,7 +18,22 @@ from urllib.parse import urlparse
 BASE = Path(__file__).resolve().parent
 DB_PATH = BASE / "ishield_inventory.sqlite3"
 DEFAULT_CLI = BASE / "vendor" / "iKMcli.exe"
-CLI_PATH = Path(os.environ.get("IKMCLI_PATH", str(DEFAULT_CLI)))
+
+
+def resolve_cli_path() -> Path:
+    configured = os.environ.get("IKMCLI_PATH", "").strip()
+    if configured and Path(configured).is_file():
+        return Path(configured)
+    if DEFAULT_CLI.is_file():
+        return DEFAULT_CLI
+    downloads = Path.home() / "Downloads"
+    candidates = [folder / "iShield_Key_Management_Kit_Windows" / "iKMcli" / "iKMcli.exe"
+                  for folder in downloads.glob("iShield_Key_Management_Kit_Windows*")]
+    candidates = [candidate for candidate in candidates if candidate.is_file()]
+    return max(candidates, key=lambda path: path.stat().st_mtime) if candidates else Path(configured or DEFAULT_CLI)
+
+
+CLI_PATH = resolve_cli_path()
 PORT = int(os.environ.get("ISHIELD_MANAGER_PORT", "8766"))
 CONNECTED_DEVICES: list[dict] = []
 
@@ -67,8 +82,10 @@ def scan_devices() -> tuple[list[dict], str]:
 
     # The CLI prints one smart-card reader per line. Query each reader for its
     # serial; do not register a device if the CLI output cannot identify it.
+    headers = {"smartcard readers:", "fido device paths:"}
     candidates = [line.strip() for line in result.stdout.splitlines()
-                  if line.strip() and not line.lower().startswith(("usage:", "options:", "no smartcard", "run with"))]
+                  if line.strip() and line.strip().lower() not in headers
+                  and not line.lower().startswith(("usage:", "options:", "no smartcard", "run with"))]
     found: list[dict] = []
     seen_serials: set[str] = set()
     for reader in candidates:
