@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+ishield_inventory.sqlite3
+ishield_inventory.sqlite3-shm
+ishield_inventory.sqlite3-wal
+manager.stdout.log
+manager.stderr.log
+vendor/
+.env
+
