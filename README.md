@@ -9,7 +9,7 @@
 2. 雙擊 `啟動管理台.ps1`，或在此資料夾執行 `python server.py`。
 3. 開啟 `http://127.0.0.1:8766`。
 
-請從 [Swissbit 官方下載中心](https://www.swissbit.com/en/my-swissbit/download-center) 另行取得 iShield Key Management Kit，並依 Swissbit 授權條款使用。將 `iKMcli.exe` 放到 `vendor` 資料夾，或設定 `IKMCLI_PATH` 指向該執行檔。Swissbit 軟體不會由本 Git 專案散布。
+請從 [Swissbit 官方下載中心](https://www.swissbit.com/en/my-swissbit/download-center) 另行取得 iShield Key Management Kit，並依 Swissbit 授權條款使用。程式會先尋找 `vendor/iKMcli.exe`，再搜尋使用者 Downloads 中的套件資料夾；也可設定 `IKMCLI_PATH` 指向執行檔。Swissbit 軟體不會由本 Git 專案散布。
 
 ## MVP 功能
 
