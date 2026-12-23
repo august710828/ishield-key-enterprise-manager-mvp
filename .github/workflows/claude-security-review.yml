@@ -1,0 +1,50 @@
+name: Claude Security Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+
+jobs:
+  security-review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out pull request
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Review pull request with Claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request for security and correctness. Do not edit files,
+            commit changes, or approve the pull request. Post findings only as GitHub
+            comments. Review the changed code and relevant surrounding code.
+
+            Pay special attention to:
+            - Private keys, certificates, databases, and other sensitive files being
+              reachable through static-file routes or path traversal.
+            - Host, Origin, authentication, authorization, and CSRF assumptions.
+            - SAML/OIDC signing, redirects, token handling, and session boundaries.
+            - WebAuthn registration and authentication flows, including undefined names
+              and paths that have not been exercised.
+            - Whether each concern is demonstrated by a reproducible test or is only
+              inferred from reading the code.
+
+            For each actionable finding, report severity, file and line, impact,
+            evidence, and a concise remediation. Do not report speculative findings
+            as confirmed vulnerabilities. If no actionable findings remain, say so.
+
+            Use `gh pr comment` for the summary and inline comments for specific lines.
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
